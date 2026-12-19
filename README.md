@@ -9,6 +9,7 @@ An MCP (Model Context Protocol) server for interacting with the Thermomix Cookid
 - **Shopping List**: Read and manage recipe ingredients and manually added items
 - **Recipe Search**: Find recipes by keywords and/or ingredients, with a maximum total time
 - **Recipe Details**: Fetch ingredients, steps and times of any Cookidoo recipe
+- **Meal Calendar**: View a week, schedule recipes for a date, and remove recipes from a date
 - **Custom Recipes**: List, read, create and update the recipes on your own account
 - **Guided Cooking**: Steps can carry Thermomix settings (time, temperature, speed, reverse), preset on the machine
 - **Guided Prompt**: `create_thermomix_recipe` walks the assistant through writing a proper Thermomix recipe (EN / FR)
@@ -111,6 +112,13 @@ uv run fastmcp dev inspector fastmcp.json           # MCP Inspector
 | `generate_recipe_structure` | Validate a new recipe and return its JSON |
 | `upload_custom_recipe` | Create a custom recipe from that JSON |
 | `update_custom_recipe` | Replace an existing custom recipe with that JSON |
+| `get_calendar_week` | Read the week containing a date (`day`, in `YYYY-MM-DD` format) |
+| `add_to_calendar` | Schedule recipe IDs (`day`, `recipe_ids`, optional `custom`) |
+| `remove_from_calendar` | Remove one recipe (`day`, `recipe_id`, optional `custom`) |
+
+Calendar tools support catalogue recipes and custom recipes. Set `custom` to `true`
+for custom recipes. Adding a recipe to the calendar does not add its ingredients to
+the shopping list. Use `add_recipes_to_shopping_list` separately for that.
 
 ## Shopping list
 

@@ -10,6 +10,7 @@ import tomllib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict, replace
+from datetime import date
 from pathlib import Path
 
 from fastmcp import FastMCP
@@ -43,7 +44,8 @@ mcp = FastMCP(
     version=VERSION,
     instructions=(
         "Tools for the Thermomix Cookidoo platform: search recipes, read them, and create "
-        "or edit the user's own custom recipes. Always show a recipe to the user and get "
+        "or edit the user's own custom recipes, and manage the meal calendar. "
+        "Always show a recipe to the user and get "
         "explicit approval before creating or updating it."
     ),
     lifespan=lifespan,
@@ -97,6 +99,74 @@ def _minutes(seconds: int | None) -> str:
 
 def _strip_markup(text: str) -> str:
     return re.sub(r"<[^>]+>", "", text).strip()
+
+
+def _calendar_date(day: str) -> date:
+    try:
+        parsed = date.fromisoformat(day)
+        if parsed.isoformat() != day:
+            raise ValueError
+        return parsed
+    except ValueError as e:
+        raise ToolError("Provide a date in YYYY-MM-DD format.") from e
+
+
+def _calendar_day(day) -> dict:
+    return {
+        "id": day.id,
+        "title": day.title,
+        "recipes": [
+            {"id": r.id, "name": r.name, "url": r.url, "is_custom": r.is_custom}
+            for r in day.recipes
+        ],
+        "custom_recipe_ids": day.customer_recipe_ids,
+    }
+
+
+@mcp.tool(annotations=READ_ONLY)
+async def get_calendar_week(day: str) -> str:
+    """Get the meal calendar for the week containing a date (YYYY-MM-DD)."""
+    parsed = _calendar_date(day)
+    try:
+        api = await _get_service().client()
+        days = await api.get_recipes_in_calendar_week(parsed, resolve_custom_recipes=True)
+        return json.dumps([_calendar_day(d) for d in days], ensure_ascii=False)
+    except Exception as e:
+        raise ToolError(f"Failed to get calendar week: {e}") from e
+
+
+@mcp.tool(annotations=WRITE)
+async def add_to_calendar(day: str, recipe_ids: list[str], custom: bool = False) -> str:
+    """Schedule catalogue or custom recipes for a date (YYYY-MM-DD)."""
+    parsed = _calendar_date(day)
+    if not recipe_ids or any(not r.strip() for r in recipe_ids):
+        raise ToolError("Provide non-empty recipe IDs.")
+    try:
+        api = await _get_service().client()
+        changed = await (
+            api.add_custom_recipes_to_calendar(parsed, recipe_ids)
+            if custom else api.add_recipes_to_calendar(parsed, recipe_ids)
+        )
+        return json.dumps(_calendar_day(changed), ensure_ascii=False)
+    except Exception as e:
+        raise ToolError(f"Failed to add recipes to calendar: {e}") from e
+
+
+@mcp.tool(annotations={**WRITE, "destructiveHint": True})
+async def remove_from_calendar(day: str, recipe_id: str, custom: bool = False) -> str:
+    """Remove one recipe from a calendar date (YYYY-MM-DD)."""
+    parsed = _calendar_date(day)
+    if not recipe_id.strip():
+        raise ToolError("Provide a recipe ID.")
+    try:
+        api = await _get_service().client()
+        changed = await (
+            api.remove_custom_recipe_from_calendar(parsed, recipe_id)
+            if custom else api.remove_recipe_from_calendar(parsed, recipe_id)
+        )
+        return json.dumps(_calendar_day(changed), ensure_ascii=False)
+    except Exception as e:
+        raise ToolError(f"Failed to remove recipe from calendar: {e}") from e
 
 
 @mcp.tool(annotations=READ_ONLY)
